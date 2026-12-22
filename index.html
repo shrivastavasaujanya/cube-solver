@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Cube solver</title>
-<meta name="claude:search" content="A Rubik's cube solver. Photograph the six sides of a scrambled 3x3 cube, check the detected sticker colours, then follow an animated 3D cube through about 20 turns to solve it. Bright yellow page with a large black cube; also known as a cube scanner, 3x3 solver or Kociemba solver.">
+<meta name="claude:search" content="A Rubik's cube solver. Photograph the six sides of a scrambled 3x3 cube, check the detected sticker colours, then follow an animated 3D cube through about 20 turns to solve it. A Learn mode teaches the seven-stage beginner method step by step, with hints and practice. Bright yellow page with a large black cube; also known as a cube scanner, 3x3 solver or Kociemba solver.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
 <style>
@@ -15,7 +15,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-u
 header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 h1{font-size:clamp(26px,3.4vw,40px);line-height:1.05;margin:0;margin-inline-end:auto;font-weight:700}
 #cube{flex:1;width:100%;min-height:0;touch-action:none;cursor:grab}
-#hold{margin:0;text-align:center;font-weight:500}
+#hold{margin:0 auto;text-align:center;font-weight:500}
 main{padding:24px clamp(16px,3vw,40px) 40px;max-width:680px;width:100%}
 nav{display:flex;gap:4px;margin-bottom:24px;border-bottom:2px solid var(--line)}
 nav button{background:none;border:0;border-bottom:4px solid transparent;border-radius:0;color:var(--soft);margin-bottom:-3px;padding:0 14px}
@@ -45,20 +45,29 @@ small{font-size:14px;color:var(--soft);line-height:1.3;font-weight:400}
 #now{font-size:clamp(24px,3vw,32px);line-height:1.15;font-weight:700;margin-bottom:4px;min-height:2.3em;display:flex;align-items:center;gap:16px}
 #sym{font-size:44px;flex:none;min-width:64px;height:72px;border-radius:12px;background:#e5128c;color:#fff;display:grid;place-items:center;padding:0 12px}
 #bar{height:8px;border-radius:4px;background:var(--line);margin:8px 0 18px;overflow:hidden}#bar i{display:block;height:100%;background:#e5128c}
-#moves{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;list-style:none;padding:0;margin:0 0 20px}
-#moves button{width:100%;padding:0;border:2px solid var(--line);font-size:18px}
-#moves .past{color:var(--soft);background:var(--line)}#moves [aria-current]{background:#e5128c;border-color:#e5128c;color:#fff}
+#moves,.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;list-style:none;padding:0;margin:0 0 20px}
+#moves button,.chips button{width:100%;padding:0;border:2px solid var(--line);font-size:18px}
+#moves .past,.chips .past{color:var(--soft);background:var(--line)}#moves [aria-current],.chips [aria-current]{background:#e5128c;border-color:#e5128c;color:#fff}
+h3{font-size:20px;line-height:1.2;margin:28px 0 6px}
+.facts{padding-inline-start:20px;margin:0 0 20px}.facts li{margin-bottom:8px}
+#l-stage{margin:0 0 4px;font-weight:500;color:var(--soft)}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px;border:2px solid var(--ink);border-radius:10px;overflow:hidden}
+.modes button{border:0;border-radius:0;padding:8px 6px}.modes button+button{border-inline-start:2px solid var(--ink)}.modes [aria-pressed=true]{background:var(--btn);color:var(--btnink)}
+#pad{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:14px}#pad button{padding:0;font-size:18px}#pad .wide{grid-column:span 3;font-size:16px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;margin-bottom:10px;cursor:pointer}.check input{width:22px;height:22px;accent-color:#e5128c}
+#stages{list-style:none;padding:0;margin:0 0 16px;border-top:2px solid var(--line)}#stages button{width:100%;justify-content:space-between;gap:12px;border:0;border-bottom:2px solid var(--line);border-radius:0;padding:10px 4px;text-align:start}
+#stages small{flex:none}#stages [aria-current]{color:var(--pink)}
 select{font:16px Rubik,system-ui,sans-serif;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
 dialog{border:0;border-radius:16px;background:var(--bg);color:var(--ink);padding:18px;width:min(560px,calc(100vw - 24px));max-height:96dvh}
 dialog::backdrop{background:rgba(10,8,0,.7)}
 #pic,#cam{display:block;max-width:100%;max-height:58dvh;margin:0 auto 14px;border-radius:8px;touch-action:none}
 #finder{position:relative;width:fit-content;margin:0 auto}#finder svg{position:absolute;inset:0;width:100%;height:100%}
-@media(max-width:759px){body{display:block}#field{position:static;height:min(56dvh,480px);padding-block:14px}main{max-width:none;padding-top:14px}nav{margin-bottom:16px}.solving #field{position:sticky;top:0;z-index:2;height:46dvh}}
-@media(max-width:480px){#check .sides{grid-template-columns:repeat(2,minmax(0,1fr))}nav button{padding:0 10px}}
+@media(max-width:759px){body{display:block}#field{position:static;height:min(56dvh,480px);padding-block:14px}main{max-width:none;padding-top:14px}nav{margin-bottom:16px}.solving #field{position:sticky;top:0;z-index:2;height:42dvh;padding-block:10px}.solving.learning #field{height:35dvh}.learning main{padding-top:4px}.learning nav{margin-bottom:10px}#l-title{font-size:23px;margin-bottom:4px}#l-look{margin-bottom:10px}}
+@media(max-width:480px){#check .sides{grid-template-columns:repeat(2,minmax(0,1fr))}nav button{padding:0 9px}}
 </style></head><body>
 <section id="field"><header><h1>Cube solver</h1><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></header>
 <canvas id="cube" role="img" aria-label="3D view of your cube. Drag to look around."></canvas><p id="hold"></p></section>
-<main><nav aria-label="Steps"><button id="t-scan">Photos</button><button id="t-check">Check colours</button><button id="t-solve">Solve</button></nav>
+<main><nav aria-label="Steps"><button id="t-scan">Photos</button><button id="t-check">Colours</button><button id="t-solve">Solve</button><button id="t-learn">Learn</button></nav>
 <section id="scan"><h2 id="ask"></h2><p id="how"></p><p class="msg" id="scanmsg" role="status"></p>
 <div class="row"><label class="file go"><span id="picklabel">Take or choose photo</span><input type="file" id="pick" accept="image/*" multiple></label><button id="live">Use live camera</button></div>
 <div class="sides" id="shots"></div>
@@ -66,13 +75,26 @@ dialog::backdrop{background:rgba(10,8,0,.7)}
 <div class="row"><button id="hand">Enter colours by hand</button><button id="demo">Try a random scramble</button><button id="clear">Start over</button></div></section>
 <section id="check" hidden><h2>Does this match your cube?</h2><p>To fix a sticker, pick a colour, then tap the sticker. Centres are fixed.</p><p class="msg" id="checkmsg" role="status"></p>
 <div class="row" id="palette"></div><div class="sides" id="faces"></div>
-<div class="row"><button class="go" id="solvebtn">Solve my cube</button><button id="undo">Undo</button></div></section>
+<div class="row"><button class="go" id="solvebtn">Solve my cube</button><button class="go" id="teachbtn">Teach me to solve it</button><button id="undo">Undo</button></div></section>
 <section id="solve" hidden><p id="count"></p><div id="now" aria-live="polite"><span id="sym"></span><span id="text"></span></div><div id="bar"><i></i></div>
 <div class="row"><button id="prev">Back</button><button class="go" id="next">Next turn</button><button id="play">Play</button><select id="speed" aria-label="Turn speed"><option value="1100">Slow</option><option value="600" selected>Normal</option><option value="250">Fast</option></select></div>
 <ol id="moves"></ol>
 <div class="row"><button id="copy">Copy all turns</button><button id="again">Solve another cube</button></div>
-<p><small>Letters name the side to turn: U up, D down, L left, R right, F front, B back. A plain letter is a quarter turn clockwise when you look straight at that side, ’ is counterclockwise, and 2 is a half turn.</small></p></section></main>
+<p><small>Letters name the side to turn: U up, D down, L left, R right, F front, B back. A plain letter is a quarter turn clockwise when you look straight at that side, ’ is counterclockwise, and 2 is a half turn.</small></p></section>
+<section id="learn" hidden>
+<div id="intro"><h2>Learn to solve it yourself</h2><p>Seven stages take you from scrambled to solved. You finish one layer at a time, and each stage needs only one or two short patterns.</p>
+<ul class="facts"><li><b>Centres never move.</b> The green centre always means the green side.</li><li><b>Edges have two colours, corners have three.</b> You move whole pieces, not stickers.</li><li><b>Each letter is a side.</b> R is right, U is up, F is front. A plain letter is clockwise, ’ is counterclockwise, 2 is a half turn.</li></ul>
+<div class="row"><button class="go" id="l-scan">Learn on my own cube</button><button id="l-any">Use a practice cube</button></div></div>
+<div id="lesson"><p id="l-stage"></p><h2 id="l-title" tabindex="-1"></h2><p id="l-look"></p>
+<div class="modes" role="group" aria-label="How much help"><button data-m="show">Show me</button><button data-m="hint">Hint</button><button data-m="try">Let me try</button></div>
+<div id="l-show"><p class="msg" id="l-part" aria-live="polite"></p><div class="row"><button id="l-prev">Back</button><button class="go" id="l-next">Next turn</button><button id="l-part-play">Play this part</button></div><ol class="chips" id="l-moves"></ol></div>
+<div id="l-try"><p class="msg" id="l-msg" role="status"></p><div id="pad" role="group" aria-label="Turn the cube"></div><div class="row"><button class="go" id="l-on">Next step</button><button id="l-undo">Undo turn</button><button id="l-reset">Start step again</button></div></div>
+<div id="l-end"><p>You have been through every stage. To make it stick, scramble your cube and try again with Hint, then with Let me try.</p><div class="row"><button class="go" id="l-more">Another practice cube</button></div></div>
+<label class="check"><input type="checkbox" id="l-all"> Show every colour</label>
+<div class="row"><button id="l-check">Rescan my cube</button><button id="l-slower">Speed: normal</button></div></div>
+<h3>The seven stages</h3><p><small>Tap a stage to practise only that one, on a cube where the earlier stages are already done.</small></p><ol id="stages"></ol>
+<div class="row"><button id="l-mine">Back to my lesson</button></div></section></main>
 <dialog id="adjust" aria-labelledby="adj"><h2 id="adj">Line up the grid</h2><p id="adjtext"></p><canvas id="pic"></canvas><div class="row"><button class="go" id="usepic">Use this photo</button><button id="redo">Try another photo</button></div></dialog>
 <dialog id="camera" aria-labelledby="camh"><h2 id="camh"></h2><p id="camp"></p><div id="finder"><video id="cam" autoplay playsinline muted></video><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" fill="none" stroke="#fff" stroke-width="1"><rect x="17" y="17" width="66" height="66" rx="2"/><path d="M39 17v66M61 17v66M17 39h66M17 61h66" stroke-width=".5"/></svg></div><div class="row" style="margin-top:14px"><button class="go" id="snap">Take photo</button><button id="camoff">Close camera</button></div></dialog>
-<script src="solver.js"></script><script src="geometry.js"></script><script src="vision.js"></script><script src="cube3d.js"></script><script src="app.js"></script>
+<script src="solver.js"></script><script src="geometry.js"></script><script src="vision.js"></script><script src="learn.js"></script><script src="cube3d.js"></script><script src="app.js"></script>
 </body></html>

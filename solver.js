@@ -135,7 +135,9 @@ function makeCube() {
       let c = cube; for (const m of path) c = mul(c, MOVES[m]);
       const a = rank(c.cp), b = rank(c.ep.slice(0, 8)), s = rank(c.ep.slice(8));
       const last = path.length ? Math.floor(path[path.length - 1] / 3) : -1;
-      const max = Math.min(best ? best.length - 1 - path.length : 18, best ? 10 : 18);
+      // Never search phase 2 deeper than 10: beyond that a single dead end can take minutes,
+      // while another phase 1 route gives a short ending almost at once.
+      const max = Math.min(best ? best.length - 1 - path.length : 10, 10);
       for (let d = Math.max(pc[a * 24 + s], pe[b * 24 + s]); d <= max; d++) {
         const tail = [];
         if (phase2(a, b, s, d, last, tail)) { best = path.concat(tail); if (best.length <= target) stop = true; return; }
