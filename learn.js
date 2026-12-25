@@ -7,13 +7,37 @@ const makeTeacher = GEO => {
   const C = [[8,9,20],[6,18,38],[0,36,47],[2,45,11],[29,26,15],[27,44,24],[33,53,42],[35,17,51]];          // URF UFL ULB UBR, DFR DLF DBL DRB
   const WHITE = 0, YELLOW = 3, SIDE = [1, 2, 4, 5]; // faces under UR UF UL UB
   const STAGES = [
-    { name: 'White cross', goal: 'Put the four white edges around the white centre, each matching its side.', tip: 'Centres never move, so they tell you which colour each side will be. First gather the white edges around the yellow centre, then drop each one down.' },
-    { name: 'White corners', goal: 'Fill in the four white corners to finish the first layer.', tip: 'A corner has three colours. It belongs between the two sides whose centres match its other two colours.' },
-    { name: 'Middle layer', goal: 'Place the four edges that have no yellow on them.', tip: 'Any top edge without yellow belongs in the middle layer. Line up its front colour first, then send it left or right.' },
-    { name: 'Yellow cross', goal: 'Make a yellow cross on top.', tip: 'Look only at the yellow edges on top: you will see a dot, an L, a line or a cross.' },
-    { name: 'Match the cross', goal: 'Line up the yellow cross with the side centres.', tip: 'Turn the top and count how many edges match their side. You can always match at least two.' },
-    { name: 'Place yellow corners', goal: 'Get each yellow corner between its two matching sides, even if it is twisted.', tip: 'Check only which three colours a corner has, not which way it faces.' },
-    { name: 'Twist yellow corners', goal: 'Turn each yellow corner until yellow is on top.', tip: 'The lower layers look scrambled while you do this. They come back by themselves if you finish every pattern.' },
+    { name: 'White cross', goal: 'Put the four white edges around the white centre, each matching its side.', tip: 'Centres never move, so they tell you which colour each side will be. First gather the white edges around the yellow centre, then drop each one down.',
+      patterns: [], recap: 'You matched each white edge to its side centre before dropping it down.', why: 'An edge sits between two centres. If both of its colours match, it is truly solved. If only the white matches, it is in the wrong place.' },
+    { name: 'White corners', goal: 'Fill in the four white corners to finish the first layer.', tip: 'A corner has three colours. It belongs between the two sides whose centres match its other two colours.',
+      patterns: [['', 'R U R’ U’']], recap: 'Put the corner above its gap, then repeat one pattern until it drops in the right way round.', why: 'The pattern lifts the gap up, moves the corner, and brings the layer back. Each round leaves the corner in a new position. Six rounds in a row bring everything back to where it began.' },
+    { name: 'Middle layer', goal: 'Place the four edges that have no yellow on them.', tip: 'Any top edge without yellow belongs in the middle layer. Line up its front colour first, then send it left or right.',
+      patterns: [['To the right', 'U R U’ R’ U’ F’ U F'], ['To the left', 'U’ L’ U L U F U’ F’']], recap: 'Find a top edge without yellow, match its front colour, then send it right or left.', why: 'The pattern takes a finished white corner out for a moment, joins it to the edge on top, and puts the two back together.' },
+    { name: 'Yellow cross', goal: 'Make a yellow cross on top.', tip: 'Look only at the yellow edges on top: you will see a dot, an L, a line or a cross.',
+      patterns: [['', 'F R U R’ U’ F’']], recap: 'Dot, L, line, cross: the same pattern moves you along each time.', why: 'Look at the middle four turns: R U R’ U’ is the corner pattern you already know. The F before it and F’ after it make it work on the top edges.' },
+    { name: 'Match the cross', goal: 'Line up the yellow cross with the side centres.', tip: 'Turn the top and count how many edges match their side. You can always match at least two.',
+      patterns: [['', 'R U R’ U R U2 R’']], recap: 'Match two edges, hold them at the back and on the right, then do the pattern.', why: 'The first two layers open and close again during the pattern, so only the top layer ends up changed.' },
+    { name: 'Place yellow corners', goal: 'Get each yellow corner between its two matching sides, even if it is twisted.', tip: 'Check only which three colours a corner has, not which way it faces.',
+      patterns: [['', 'U R U’ L’ U R’ U’ L']], recap: 'Hold a correct corner at your front right. The pattern moves the other three round.', why: 'Only three corners trade places. One pass moves them one step round the circle, so you never need more than two passes once one corner is right.' },
+    { name: 'Twist yellow corners', goal: 'Turn each yellow corner until yellow is on top.', tip: 'The lower layers look scrambled while you do this. They come back by themselves if you finish every pattern.',
+      patterns: [['', 'R’ D’ R D']], recap: 'Twist one corner at a time and turn only the top to reach the next one.', why: 'Each corner needs two or four rounds. Together the rounds always add up to a multiple of six, and six rounds undo everything the pattern did to the lower layers.' },
+  ];
+  // Warm-up: every turn is undone by a later one, so a real cube ends exactly as it started.
+  const WARM = [
+    { text: 'R means the right side. Follow the arrow on your cube, then tap R.', moves: ['R'], arrow: true },
+    { text: 'The mark ’ means turn it the other way. Tap R’.', moves: ["R'"], arrow: true },
+    { text: 'U means up: the top layer. Tap U.', moves: ['U'], arrow: true },
+    { text: 'Now turn the top layer back. Which button is it?', moves: ["U'"] },
+    { text: 'F means the front. A plain letter turns clockwise, as if you were looking straight at that side.', moves: ['F'], arrow: true },
+    { text: 'Turn the front back again.', moves: ["F'"] },
+    { text: 'A 2 means do the turn twice. For R2, tap R two times.', moves: ['R', 'R'], arrow: true },
+    { text: 'Do R2 once more. Two half turns bring the side home.', moves: ['R', 'R'] },
+    { text: 'L is the left side. Clockwise is judged by looking straight at it, so plain L goes down, toward you.', moves: ['L'], arrow: true },
+    { text: 'Turn the left side back up.', moves: ["L'"] },
+    { text: 'D is down: the bottom layer. Turn it to the right.', moves: ['D'], arrow: true },
+    { text: 'Turn the bottom layer back.', moves: ["D'"] },
+    { text: 'Now a real pattern, the one you will use most: R U R’ U’.', moves: ['R', 'U', "R'", "U'"], arrow: true },
+    { text: 'Undo it. Go backwards and reverse every turn: U R U’ R’.', moves: ['U', 'R', "U'", "R'"] },
   ];
   const mid = (s, x) => s[Math.floor(x / 9) * 9 + 4], home = (s, at) => at.every(x => s[x] === mid(s, x));
   const key = (s, at) => at.map(x => s[x]).sort().join(''), keyHome = (s, at) => at.map(x => mid(s, x)).sort().join('');
@@ -169,6 +193,6 @@ const makeTeacher = GEO => {
   }
   // Which facelets to light up: the pieces in `focus`, plus every centre.
   const lit = (s, focus) => { const on = new Set(); [...E, ...C].forEach(a => { if (focus.includes(key(s, a))) a.forEach(x => on.add(x)); }); for (let i = 4; i < 54; i += 9) on.add(i); return on; };
-  return { STAGES, next, level, practice, lit, NAME };
+  return { STAGES, WARM, next, level, practice, lit, NAME };
 };
 if (typeof module !== 'undefined') module.exports = makeTeacher;

@@ -6,7 +6,7 @@ const ORDER = [2, 1, 5, 4, 0, 3], Q = Math.PI / 2;
 const POSE = { 2: [-.3, .32], 1: [-Q - .3, .32], 5: [-2 * Q - .3, .32], 4: [-3 * Q - .3, .32], 0: [-.12, 1.12], 3: [-.12, -1.12] };
 const TOP = { 0: 'blue', 3: 'green' }, topOf = f => TOP[f] || 'white';
 const cap = s => s[0].toUpperCase() + s.slice(1), blankCube = () => Array.from({ length: 54 }, (_, i) => i % 9 === 4 ? (i - 4) / 9 : -1);
-const fresh = () => ({ stage: 'scan', rgb: Array(6).fill(null), thumb: Array(6).fill(null), rot: Array(6).fill(0), f: null, warn: [], note: '', moves: null, start: null, step: 0, learn: null, mine: null });
+const fresh = () => ({ stage: 'learn', rgb: Array(6).fill(null), thumb: Array(6).fill(null), rot: Array(6).fill(0), f: null, warn: [], note: '', moves: null, start: null, step: 0, learn: null, mine: null, warm: null });
 let S = fresh(), colour = 0, undo = [], playing = false, busy = false, slot = null, solving = false;
 const view = makeView($('cube'), HEX, '#77756a');
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} window.claude?.hot?.snapshot?.(() => S); };
@@ -16,9 +16,9 @@ const nextSlot = () => slot ?? ORDER.find(f => !S.rgb[f]);
 function render() {
   for (const s of ['scan', 'check', 'solve', 'learn']) { $(s).hidden = S.stage !== s; S.stage === s ? $('t-' + s).setAttribute('aria-current', 'step') : $('t-' + s).removeAttribute('aria-current'); }
   $('t-check').disabled = !S.f; $('t-solve').disabled = !S.moves;
-  document.body.classList.toggle('solving', S.stage === 'solve' || S.stage === 'learn' && !!S.learn); document.body.classList.toggle('learning', S.stage === 'learn');
+  document.body.classList.toggle('solving', S.stage === 'solve' || S.stage === 'learn' && !!(S.learn || S.warm)); document.body.classList.toggle('learning', S.stage === 'learn');
   ({ scan: renderScan, check: renderCheck, solve: renderSolve, learn: renderLearn })[S.stage]();
-  save();
+  save(); awake();
 }
 function renderScan() {
   const f = nextSlot(), side = f === undefined ? null : f;
@@ -211,32 +211,53 @@ $('undo').onclick = () => { if (solving) return; S.f = undo.pop(); S.warn = []; 
 $('solvebtn').onclick = solveNow;
 $('hand').onclick = () => { undo = []; Object.assign(S, fresh(), keep(), { f: blankCube(), stage: 'check' }); home(); render(); };
 $('demo').onclick = () => { undo = []; Object.assign(S, fresh(), keep(), { f: K.facelets(K.random()), stage: 'check', note: 'Sample cube, scrambled at random.' }); home(); render(); };
-$('clear').onclick = $('again').onclick = () => { stopPlay(); busy = false; undo = []; slot = null; S = { ...fresh(), ...keep() }; say(''); render(); scrollTo(0, 0); };
+$('clear').onclick = $('again').onclick = () => { stopPlay(); busy = false; undo = []; slot = null; S = { ...fresh(), ...keep(), stage: 'scan' }; say(''); render(); scrollTo(0, 0); };
 for (const s of ['scan', 'check', 'solve', 'learn']) $('t-' + s).onclick = () => { stopPlay(); quit(); busy = false; S.stage = s; if (s !== 'scan') home(); render(); };
 
 // ---------- learn mode ----------
-// S.learn = { base: position when the step began, at: turns shown, tried: turns made in Hint / Let me try, mode, all, stage: practised stage or null }
+// S.learn = { base: position when the step began, at: turns shown, tried: turns made in Hint / Let me try, mode, all, stage: practised stage or null,
+//   own: on the learner's real cube, help: least independent mode used since the stage's first turn (began), done: stage whose recap is showing }
 const T = makeTeacher(GEO), PACE = [['slow', 1000], ['normal', 600], ['fast', 250]];
+const RANK = { show: 0, hint: 1, try: 2 }, MODE = ['show', 'hint', 'try'], DID = ['Watched', 'With hints', 'On my own'];
+// What the learner has managed so far, kept apart from the cube in progress so Start over never erases it.
+const PKEY = 'cube-learn-1'; let P = { warm: false, best: Array(7).fill(-1) };
+try { const p = JSON.parse(localStorage.getItem(PKEY)); if (Array.isArray(p?.best) && p.best.length === 7) P = p; } catch {}
+const keepP = () => { try { localStorage.setItem(PKEY, JSON.stringify(P)); } catch {} };
 let pace = 1, auto = 0, seen = null, step = null;
-const lesson = (base, stage = null) => ({ base, at: 0, tried: [], mode: S.learn?.mode || 'show', all: S.learn?.all || false, stage });
+const lesson = (base, stage = null, own = false, mode = S.learn?.mode || 'show') => ({ base, at: 0, tried: [], mode, all: S.learn?.all || false, stage, own, help: RANK[mode], done: null });
 const plan = () => { const k = S.learn.base.join(''); if (k !== seen) { seen = k; step = T.next(S.learn.base); } return step; };
 const nowAt = () => { const L = S.learn, n = plan(); return (L.mode === 'show' ? n ? n.moves.slice(0, L.at) : [] : L.tried).reduce(GEO.apply, L.base); };
 const TURN = { y: ['Turn the whole cube so the right side comes to the front', 'Turn the whole cube so the left side comes to the front', 'Turn the whole cube halfway round'], z: ['Tip the whole cube over to the right', 'Tip the whole cube over to the left', 'Turn the whole cube upside down, keeping the same side in front'], x: ['Tip the whole cube back', 'Tip the whole cube forward', 'Tip the whole cube over'] };
 const say2 = m => TURN[m[0]] ? TURN[m[0]][m[1] === "'" ? 1 : m[1] === '2' ? 2 : 0] : words(m), chip = m => TURN[m[0]] ? 'Cube' : show(m);
 function renderLearn() {
-  const L = S.learn; $('intro').hidden = !!L; $('lesson').hidden = !L; $('l-mine').hidden = !S.mine;
-  const n = L && plan(), practised = L && L.stage !== null, over = L && practised && n && n.stage > L.stage, stage = !n ? 7 : n.stage;
-  $('stages').innerHTML = T.STAGES.map((x, i) => `<li><button data-p="${i}" ${L && i === stage && !over ? 'aria-current="step"' : ''}><span>${x.name}</span><small>${L && i < stage && !practised ? 'Done' : 'Practise'}</small></button></li>`).join('');
+  const L = S.learn, W = S.warm; $('l-mine').hidden = !S.mine;
+  const n = L && plan(), practised = L && L.stage !== null, over = L && practised && (!n || n.stage > L.stage), stage = !n ? 7 : n.stage;
+  const card = !L ? null : over ? L.stage : L.done ?? null;
+  $('intro').hidden = !!(L || W); $('warm').hidden = !W; $('recap').hidden = card === null; $('lesson').hidden = !L || card !== null;
+  $('l-warm').className = P.warm ? '' : 'go'; $('l-scan').className = P.warm ? 'go' : '';
+  const least = Math.min(...P.best), pick = P.best.indexOf(least), alone = P.best.filter(x => x === 2).length;
+  $('l-tip').hidden = $('l-suggest').parentNode.hidden = !!W || !!L && card === null && !!n;
+  $('l-tip').textContent = alone === 7 ? 'You have done every stage on your own. Scramble your cube and solve it without the app.' : alone ? `You have done ${alone} of 7 on your own.` : 'Go through each stage three times: watch it, do it with hints, then do it on your own.';
+  $('l-suggest').hidden = alone === 7; $('l-suggest').textContent = `${['Watch', 'Try with hints', 'Try alone'][least + 1] || ''}: ${T.STAGES[pick].name}`;
+  $('stages').innerHTML = T.STAGES.map((x, i) => `<li><button data-p="${i}" ${L && i === stage && !over ? 'aria-current="step"' : ''}><span>${x.name}</span><small>${DID[P.best[i]] || 'Not yet'}</small></button></li>`).join('');
+  if (W) return renderWarm();
   if (!L) { $('hold').textContent = 'Drag the cube to look around'; view.arrow(null); view.set(Array.from({ length: 54 }, (_, i) => Math.floor(i / 9))); return; }
-  const cube = nowAt(), showing = L.mode === 'show', end = !n || over, st = T.STAGES[Math.min(stage, 6)];
+  const cube = nowAt(), showing = L.mode === 'show', end = !n, st = T.STAGES[Math.min(stage, 6)];
   $('l-all').checked = L.all; $('l-slower').textContent = `Speed: ${PACE[pace][0]}`;
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === L.mode));
   document.querySelector('.modes').hidden = end; $('l-show').hidden = end || !showing; $('l-try').hidden = end || showing; $('l-end').hidden = !!n; $('l-look').hidden = false;
   $('hold').textContent = `${cap(NAME[cube[4]])} on top, ${NAME[cube[22]]} facing you`;
+  if (card !== null) {
+    const c = T.STAGES[card], after = over ? !n ? null : n.stage : stage;
+    $('r-title').textContent = `${c.name} done`; $('r-text').textContent = c.recap; $('r-why').textContent = c.why;
+    $('r-pat').innerHTML = c.patterns.map(([l, p]) => `<p class="pattern">${l ? `<small>${l}</small>` : ''}${p}</p>`).join('');
+    $('r-go').textContent = after === null ? 'All stages' : `Next: ${T.STAGES[after].name}`; $('r-again').textContent = over ? 'Same stage, new cube' : 'Practise this stage';
+    view.arrow(null); view.set(cube); return;
+  }
+  $('l-why').hidden = end; $('l-check').hidden = L.own === false; $('l-why').lastChild.textContent = st.why;
   if (end) {
-    $('l-stage').textContent = ''; $('l-title').textContent = over ? `${T.STAGES[L.stage].name} done` : 'Solved!';
-    $('l-look').textContent = over ? 'Tap the same stage below for a new cube, or carry on with the next one.' : 'Every side is one colour.'; view.arrow(null); view.set(cube);
-    if (over) { $('l-try').hidden = false; $('l-msg').textContent = ''; $('pad').hidden = $('l-undo').hidden = $('l-reset').hidden = true; $('l-on').hidden = false; $('l-on').textContent = 'Carry on'; }
+    $('l-stage').textContent = ''; $('l-title').textContent = 'Solved!';
+    $('l-look').textContent = 'Every side is one colour.'; view.arrow(null); view.set(cube);
     return;
   }
   $('l-stage').textContent = n.target === 0 || T.level(L.base) < 0 ? 'Before you start' : `Stage ${stage + 1} of 7: ${st.name}`;
@@ -244,14 +265,14 @@ function renderLearn() {
   const m = n.moves[L.at], light = L.all || !n.focus.length ? null : T.lit(cube, n.focus);
   if (showing) {
     let from = 0, i = 0; while (i < n.parts.length - 1 && L.at >= from + n.parts[i].moves.length) from += n.parts[i++].moves.length;
-    const part = n.parts[i]; $('l-part').textContent = m ? `${part.text}${part.moves.length > 1 ? ` Now: ${say2(m).toLowerCase()}.` : ''}` : 'That step is done. Does your cube look the same?';
+    const part = n.parts[i]; $('l-part').textContent = m ? `${part.text}${part.moves.length > 1 ? ` Now: ${say2(m).toLowerCase()}.` : ''}` : L.own === false ? 'That step is done. Can you see what changed?' : 'That step is done. Does your cube look the same?';
     $('l-moves').innerHTML = (m ? part.moves : []).map((x, k) => `<li><button data-s="${from + k}" class="${from + k < L.at ? 'past' : ''}" ${from + k === L.at ? 'aria-current="step"' : ''} aria-label="${say2(x)}">${chip(x)}</button></li>`).join('');
-    $('l-prev').disabled = !L.at; $('l-next').textContent = m ? 'Next turn' : 'Next step'; $('l-part-play').hidden = !m; $('l-part-play').textContent = auto ? 'Pause' : 'Play this part';
+    $('l-prev').disabled = !L.at; $('l-next').textContent = m ? 'Next turn' : 'Next step'; $('l-part-play').hidden = !m; $('l-part-play').textContent = auto ? 'Pause' : 'Play';
     view.arrow(m && !auto ? m : null);
   } else {
     const won = L.tried.length && T.level(cube) >= n.target, turns = L.tried.filter(x => !TURN[x[0]]).length;
     const next = n.parts.find(p => p.moves.some(x => !TURN[x[0]])) || n.parts[0], hold = n.parts[0] !== next && TURN[n.parts[0].moves[0][0]] ? n.parts[0].text + ' ' : '', key = [...n.parts].reverse().find(p => p.moves.length > 3) || n.parts[n.parts.length - 1];
-    $('l-msg').textContent = won ? `You did it in ${turns} ${turns === 1 ? 'turn' : 'turns'}.` : L.mode === 'hint' ? L.tried.length ? `Keep going. The pattern to finish with: ${pattern(key.moves)}` : `${hold}${next.text}${key !== next ? ` Then finish with this pattern: ${pattern(key.moves)}` : key.moves.length > 3 ? ` The pattern: ${pattern(key.moves)}` : ''}` : L.tried.length ? 'Not there yet. Keep going, undo a turn, or switch to Hint.' : 'Make the turns on your cube and tap the same ones here. I will tell you when you have it.';
+    $('l-msg').textContent = won ? `You did it in ${turns} ${turns === 1 ? 'turn' : 'turns'}.` : L.mode === 'hint' ? L.tried.length ? `Keep going. The pattern to finish with: ${pattern(key.moves)}` : `${hold}${next.text}${key !== next ? ` Then finish with this pattern: ${pattern(key.moves)}` : key.moves.length > 3 ? ` The pattern: ${pattern(key.moves)}` : ''}` : L.tried.length ? 'Not there yet. Keep going, undo a turn, or switch to Hint.' : L.own === false ? 'This cube is only on screen. Tap turns below, and I will tell you when you have it.' : 'Make the turns on your cube and tap the same ones here. I will tell you when you have it.';
     $('pad').hidden = !!won; $('l-undo').hidden = $('l-reset').hidden = false; $('l-undo').disabled = $('l-reset').disabled = !L.tried.length; $('l-on').hidden = !won; $('l-on').textContent = 'Next step'; view.arrow(null);
   }
   view.set(cube, light);
@@ -261,15 +282,60 @@ const pattern = ms => { const k = 4; if (ms.length > k && ms.length % k === 0 &&
   return ms.map(m => TURN[m[0]] ? say2(m).toLowerCase() : show(m)).join(' ') + '.'; };
 const PADS = ['U', 'R', 'F', 'L', 'D', 'B'];
 $('pad').innerHTML = [...PADS, ...PADS.map(x => x + "'")].map(m => `<button data-t="${m}" aria-label="${words(m)}">${show(m)}</button>`).join('') + `<button class="wide" data-t="y'">Show left side</button><button class="wide" data-t="y">Show right side</button>`;
-const quit = () => { clearTimeout(auto); auto = 0; };
-function animate(m, then) { if (busy) return; busy = true; const L = S.learn, b = L.base; view.arrow(null); view.turn(m, PACE[pace][1], () => { busy = false; if (S.learn !== L || L.base !== b || S.stage !== 'learn') return; then(L); renderLearn(); save(); }); }
-function advance(base) { quit(); const L = S.learn; Object.assign(L, { base, at: 0, tried: [] }); home(); renderLearn(); save(); $('l-title').focus({ preventScroll: true }); if (matchMedia('(max-width:759px)').matches) scrollTo({ top: 0 }); }
-const teach = (base, stage) => { quit(); stopPlay(); busy = false; S.learn = lesson(base, stage); S.stage = 'learn'; home(); render(); scrollTo(0, 0); };
-const practise = (stage, own) => { if (own && S.learn && S.learn.stage === null) S.mine = S.learn; teach(T.practice(stage, () => K.facelets(K.random())), stage); };
-$('teachbtn').onclick = () => { const p = K.parse(S.f); if (!p.ok) return solveNow(); S.mine = null; teach(S.f.slice()); };
+// The warm-up. S.warm = { i: exercise, k: turns made in it, miss: wrong taps on this turn }
+$('w-pad').innerHTML = ['R', 'L', 'U', 'D', 'F'].concat(['R', 'L', 'U', 'D', 'F'].map(x => x + "'")).map(m => `<button data-t="${m}" aria-label="${words(m)}">${show(m)}</button>`).join('');
+const solvedCube = () => Array.from({ length: 54 }, (_, i) => Math.floor(i / 9));
+function renderWarm(wrong) {
+  const W = S.warm, x = T.WARM[W.i], m = x?.moves[W.k];
+  $('w-count').textContent = x ? `Warm-up, ${W.i + 1} of ${T.WARM.length}` : 'Warm-up done'; $('w-title').textContent = x ? 'Learn the letters' : 'You can read cube turns';
+  $('w-msg').textContent = wrong ? `Not quite. ${show(wrong)} means: ${words(wrong).toLowerCase()}. Try the highlighted button.` : x ? x.text + (x.moves.length > 1 && W.k ? ` Next: ${show(m)}.` : '') : 'Every pattern in the seven stages is written this way. Next, choose a cube to learn on.';
+  $('w-pad').hidden = $('w-note').hidden = $('w-quit').hidden = !x; $('w-done').hidden = !!x;
+  $('w-pad').querySelectorAll('button').forEach(b => { b.className = m && W.miss && b.dataset.t === m ? 'go' : ''; });
+  $('hold').textContent = x ? 'Keep the same side facing you' : '';
+  view.set(T.WARM.slice(0, W.i).flatMap(y => y.moves).concat(x ? x.moves.slice(0, W.k) : []).reduce(GEO.apply, solvedCube()));
+  view.arrow(m && (x.arrow || W.miss) ? m : null); view.look(m && m[0] === 'L' ? .62 : -.62, .52);
+}
+$('w-pad').onclick = e => {
+  const b = e.target.closest('button'), W = S.warm; if (!b || !W || later(b)) return; const x = T.WARM[W.i], m = b.dataset.t;
+  if (m !== x.moves[W.k]) { W.miss++; waiting.length = 0; return renderWarm(m); }
+  busy = true; view.arrow(null); view.turn(m, 600, () => {
+    busy = false; if (S.warm !== W || S.stage !== 'learn') return;
+    W.miss = 0; if (++W.k >= x.moves.length) { W.k = 0; W.i++; } if (W.i >= T.WARM.length) { P.warm = true; keepP(); }
+    renderWarm(); save(); catchUp();
+  });
+};
+const menu = () => { quit(); busy = false; S.warm = null; if (S.learn && S.learn.stage === null && plan() && (S.learn.own || !S.mine)) S.mine = S.learn; S.learn = null; home(); render(); scrollTo(0, 0); };
+$('l-warm').onclick = () => { S.warm = { i: 0, k: 0, miss: 0 }; busy = false; home(); render(); scrollTo(0, 0); };
+$('w-done').onclick = $('w-quit').onclick = $('l-menu').onclick = menu;
+$('l-just').onclick = () => $('t-scan').click();
+$('r-go').onclick = () => { const L = S.learn; if (!plan()) return menu(); L.stage = L.done = null; home(); render(); scrollTo(0, 0); $('l-title').focus({ preventScroll: true }); };
+$('r-again').onclick = () => { const L = S.learn, i = L.stage ?? L.done; practise(i, true, MODE[Math.min(2, P.best[i] + 1)]); };
+$('l-suggest').onclick = () => { const least = Math.min(...P.best); practise(P.best.indexOf(least), true, MODE[least + 1]); };
+
+// Both hands are on the cube, so keep the phone's screen on while someone follows along.
+let lock = null, asking = false;
+async function awake() {
+  const want = document.body.classList.contains('solving') && !document.hidden;
+  if (!want) { lock?.release().catch(() => {}); lock = null; return; }
+  if (lock && !lock.released || asking || !navigator.wakeLock) return;
+  asking = true; try { lock = await navigator.wakeLock.request('screen'); } catch {} asking = false;
+}
+document.addEventListener('visibilitychange', awake);
+const quit = () => { clearTimeout(auto); auto = 0; waiting.length = 0; };
+// Taps made while a turn is still moving wait their turn, so the screen never falls behind a real cube.
+const waiting = [], later = b => { if (busy) waiting.push(b); return busy; }, catchUp = () => { const b = waiting.shift(); if (b?.offsetParent) b.click(); else waiting.length = 0; };
+function animate(m, then) { if (busy) return; busy = true; const L = S.learn, b = L.base; view.arrow(null); view.turn(m, PACE[pace][1], () => { busy = false; if (S.learn !== L || L.base !== b || S.stage !== 'learn') return; L.began = true; then(L); renderLearn(); save(); catchUp(); }); }
+function advance(base) {
+  quit(); const L = S.learn, was = T.level(L.base) < 0 ? null : plan().stage; Object.assign(L, { base, at: 0, tried: [] });
+  const n = plan(), now = n ? n.stage : 7;
+  if (was !== null && now > was) { P.best[was] = Math.max(P.best[was], L.help ?? RANK[L.mode]); keepP(); L.help = RANK[L.mode]; L.began = false; if (n && L.stage === null) L.done = was; }
+  home(); renderLearn(); save(); $($('recap').hidden ? 'l-title' : 'r-title').focus({ preventScroll: true }); if (matchMedia('(max-width:759px)').matches) scrollTo({ top: 0 }); }
+const teach = (base, stage, own, mode) => { quit(); stopPlay(); busy = false; S.warm = null; S.learn = lesson(base, stage, own, mode); S.stage = 'learn'; home(); render(); scrollTo(0, 0); };
+const practise = (stage, keepMine, mode) => { if (keepMine && S.learn && S.learn.stage === null && plan() && (S.learn.own || !S.mine)) S.mine = S.learn; teach(T.practice(stage, () => K.facelets(K.random())), stage, false, mode); };
+$('teachbtn').onclick = () => { const p = K.parse(S.f); if (!p.ok) return solveNow(); S.mine = null; teach(S.f.slice(), null, !S.note.startsWith('Sample')); };
 $('l-scan').onclick = $('l-check').onclick = () => { quit(); $('clear').click(); say('Scan all six sides, then choose “Teach me to solve it”. The lesson picks up from where your cube is.'); };
-$('l-any').onclick = $('l-more').onclick = () => { S.mine = null; teach(K.facelets(K.random())); };
-$('l-mine').onclick = () => { quit(); busy = false; S.learn = S.mine; S.mine = null; home(); render(); scrollTo(0, 0); };
+$('l-any').onclick = $('l-more').onclick = () => { teach(K.facelets(K.random())); };
+$('l-mine').onclick = () => { quit(); busy = false; S.warm = null; S.learn = S.mine; S.mine = null; home(); render(); scrollTo(0, 0); };
 $('l-next').onclick = () => { quit(); if (busy) return; const n = plan(), m = n.moves[S.learn.at]; m ? animate(m, L => { L.at++; }) : advance(n.end); };
 $('l-prev').onclick = () => { quit(); const L = S.learn; if (L.at) animate(GEO.invert(plan().moves[L.at - 1]), l => { l.at--; }); };
 $('l-part-play').onclick = () => {
@@ -279,22 +345,23 @@ $('l-part-play').onclick = () => {
   auto = 1; tick(); $('l-part-play').textContent = 'Pause';
 };
 $('l-moves').onclick = e => { const b = e.target.closest('button'); if (!b) return; quit(); busy = false; S.learn.at = +b.dataset.s; renderLearn(); save(); };
-$('pad').onclick = e => { const b = e.target.closest('button'); if (b) animate(b.dataset.t, L => L.tried.push(b.dataset.t)); };
+$('pad').onclick = e => { const b = e.target.closest('button'); if (b && !later(b)) animate(b.dataset.t, L => L.tried.push(b.dataset.t)); };
 $('l-undo').onclick = () => { const L = S.learn; if (L.tried.length) animate(GEO.invert(L.tried[L.tried.length - 1]), l => l.tried.pop()); };
 $('l-reset').onclick = () => { busy = false; S.learn.tried = []; renderLearn(); save(); };
-$('l-on').onclick = () => { if (busy) return; const L = S.learn, n = plan(); if (L.stage !== null && n && n.stage > L.stage) { L.stage = null; return advance(L.base); } advance(nowAt()); };
+$('l-on').onclick = () => { if (busy) return; advance(nowAt()); };
 document.querySelector('.modes').onclick = e => {
   const b = e.target.closest('button'); if (!b || busy) return; quit(); const L = S.learn, cube = nowAt();
-  L.mode = b.dataset.m; if (cube.join() !== L.base.join()) return advance(cube); renderLearn(); save(); // keep the cube as it is and plan from here
+  L.mode = b.dataset.m; if (cube.join() !== L.base.join()) advance(cube); L.help = L.began ? Math.min(L.help ?? 2, RANK[L.mode]) : RANK[L.mode]; renderLearn(); save(); // keep the cube as it is and plan from here
 };
 $('l-all').onchange = e => { S.learn.all = e.target.checked; if (!busy) renderLearn(); save(); };
 $('l-slower').onclick = () => { pace = (pace + 1) % 3; $('l-slower').textContent = `Speed: ${PACE[pace][0]}`; };
-$('stages').onclick = e => { const b = e.target.closest('button'); if (b) practise(+b.dataset.p, true); };
+$('stages').onclick = e => { const b = e.target.closest('button'); if (b) practise(+b.dataset.p, true, MODE[Math.min(2, P.best[+b.dataset.p] + 1)]); };
 
 // ---------- start, keeping whatever was in progress ----------
 function start(d) {
   if (!d?.stage) { try { d = JSON.parse(localStorage.getItem(KEY)); } catch {} }
   if (d?.stage && Array.isArray(d.rgb)) S = { ...fresh(), ...d };
+  if (S.stage === 'scan' && !S.rgb.some(Boolean)) S.stage = 'learn'; // nothing begun yet: open on learning
   if (S.stage !== 'scan') home(); render();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
