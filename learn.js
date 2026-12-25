@@ -89,6 +89,20 @@ const makeTeacher = GEO => {
   const PAT = ['R', 'U', "R'", "U'"], RIGHT = ['U', 'R', "U'", "R'", "U'", "F'", 'U', 'F'], LEFT = ["U'", "L'", 'U', 'L', 'U', 'F', "U'", "F'"];
   const CROSS = ['F', 'R', 'U', "R'", "U'", "F'"], SUNE = ['R', 'U', "R'", 'U', 'R', 'U2', "R'"], CYCLE = ['U', 'R', "U'", "L'", 'U', "R'", "U'", 'L'], TWIST = ["R'", "D'", 'R', 'D'];
 
+  // The patterns worth knowing by heart, most used first. `order`: rounds until any cube is back as it was.
+  const order = moves => { const a = Array.from({ length: 54 }, (_, i) => i); let s = run(a, moves), n = 1; while (s.some((v, i) => v !== i)) { s = run(s, moves); n++; } return n; };
+  const DRILLS = [
+    { id: 'corner', name: 'The most used move', use: 'Puts the white corners in.', tip: 'Right side up, top left, right side down, top right.', moves: PAT },
+    { id: 'cross', name: 'The yellow cross move', use: 'Makes the yellow cross.', tip: 'It is the most used move with F before it and F’ after it.', moves: CROSS },
+    { id: 'sune', name: 'The match-up move', use: 'Matches the yellow cross to the sides.', tip: 'Cubers call it Sune. The right side goes up and down twice, and the top keeps turning left.', moves: SUNE },
+    { id: 'twist', name: 'The corner twist', use: 'Twists the last corners until yellow is on top.', tip: 'Only the right side and the bottom layer turn.', moves: TWIST },
+    { id: 'right', name: 'Middle layer, to the right', use: 'Sends a top edge down to the right.', tip: 'The top moves away first, then the right side and the front each do their part.', moves: RIGHT, more: true },
+    { id: 'left', name: 'Middle layer, to the left', use: 'Sends a top edge down to the left.', tip: 'It is the mirror image of the move to the right.', moves: LEFT, more: true },
+    { id: 'cycle', name: 'The corner swap', use: 'Moves three yellow corners round to their places.', tip: 'The right and left sides take turns, with a top turn between them.', moves: CYCLE, more: true },
+  ].map(d => ({ ...d, order: order(d.moves) }));
+  // The pattern a run of turns is made of, if it is one of these.
+  const drillIn = moves => DRILLS.find(d => moves.length >= d.moves.length && d.moves.every((m, i) => m === moves[i]));
+
   function next(s) {
     const lv = level(s), at = Math.max(0, Math.floor(lv / 10)), done = (b, title, look, focus) => ({ stage: at, title, look, focus, parts: b.parts, moves: [].concat(...b.parts.map(p => p.moves)), target: level(b.s), end: b.s });
     if (lv === 70) return null;
@@ -193,6 +207,6 @@ const makeTeacher = GEO => {
   }
   // Which facelets to light up: the pieces in `focus`, plus every centre.
   const lit = (s, focus) => { const on = new Set(); [...E, ...C].forEach(a => { if (focus.includes(key(s, a))) a.forEach(x => on.add(x)); }); for (let i = 4; i < 54; i += 9) on.add(i); return on; };
-  return { STAGES, WARM, next, level, practice, lit, NAME };
+  return { STAGES, WARM, DRILLS, drillIn, next, level, practice, lit, NAME };
 };
 if (typeof module !== 'undefined') module.exports = makeTeacher;

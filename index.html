@@ -53,11 +53,13 @@ h3{font-size:20px;line-height:1.2;margin:28px 0 6px}
 .stage{margin:0 0 4px;font-weight:500;color:var(--soft)}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px;border:2px solid var(--ink);border-radius:10px;overflow:hidden}
 .modes button{border:0;border-radius:0;padding:8px 6px}.modes button+button{border-inline-start:2px solid var(--ink)}.modes [aria-pressed=true]{background:var(--btn);color:var(--btnink)}
-.pad{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:14px}.pad button{padding:0;font-size:18px}#w-pad{grid-template-columns:repeat(5,minmax(0,1fr))}.pad .wide{grid-column:span 3;font-size:16px}
+.pad{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:14px}.pad button{padding:0;font-size:18px}#w-pad,#d-pad{grid-template-columns:repeat(5,minmax(0,1fr))}.pad .wide{grid-column:span 3;font-size:16px}
 .check{display:flex;align-items:center;gap:10px;min-height:44px;margin-bottom:10px;cursor:pointer}.check input{width:22px;height:22px;accent-color:#e5128c}
 #stages{list-style:none;padding:0;margin:0 0 16px;border-top:2px solid var(--line)}#stages button{width:100%;justify-content:space-between;gap:12px;border:0;border-bottom:2px solid var(--line);border-radius:0;padding:10px 4px;text-align:start}
 #stages small{flex:none}#stages [aria-current]{color:var(--pink)}
 .paths{display:grid;gap:10px;margin-bottom:20px}.paths button{flex-direction:column;align-items:flex-start;text-align:start;gap:4px;padding:12px 16px}.paths b{font-size:18px;font-weight:700}.paths .go small{color:inherit}
+.paths .seq{font-size:21px}.paths em{font-style:normal;font-weight:500}#d-moves button{opacity:1;cursor:default}#d-go{margin-bottom:14px}#d-moves{margin-bottom:14px}
+.know{display:flex;align-items:center;gap:12px;margin-bottom:10px}.know p{margin:0;flex:1}.know button{flex:none}
 .pattern{font-size:24px;font-weight:700;line-height:1.3;margin:0 0 14px}.pattern small{display:block}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500;text-decoration:underline;text-underline-offset:4px}
 select{font:16px Rubik,system-ui,sans-serif;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
@@ -97,12 +99,18 @@ dialog::backdrop{background:rgba(10,8,0,.7)}
 <div id="l-show"><p class="msg" id="l-part" aria-live="polite"></p><div class="row"><button id="l-prev">Back</button><button class="go" id="l-next">Next turn</button><button id="l-part-play">Play</button></div><ol class="chips" id="l-moves"></ol></div>
 <div id="l-try"><p class="msg" id="l-msg" role="status"></p><div class="pad" id="pad" role="group" aria-label="Turn the cube"></div><div class="row"><button class="go" id="l-on">Next step</button><button id="l-undo">Undo turn</button><button id="l-reset">Start step again</button></div></div>
 <div id="l-end"><p>You have been through every stage. To make it stick, scramble your cube and try again with Hint, then with Let me try.</p><div class="row"><button class="go" id="l-more">Another practice cube</button></div></div>
+<div class="know" id="l-know"><p></p><button id="l-drill">Practise it</button></div>
 <details id="l-why"><summary>Why does this work?</summary><p></p></details>
 <label class="check"><input type="checkbox" id="l-all"> Show every colour</label>
 <div class="row"><button id="l-check">My cube looks different</button><button id="l-slower">Speed: normal</button><button id="l-menu">Leave this lesson</button></div></div>
-<h3>The seven stages</h3><p id="l-tip"></p><div class="row"><button id="l-suggest"></button></div><p><small>Tap a stage to practise only that one, on an on-screen cube where the earlier stages are already done.</small></p><ol id="stages"></ol>
+<div id="drill" hidden><p class="stage" id="d-count"></p><h2 id="d-title" tabindex="-1"></h2><p id="d-use"></p>
+<div class="modes" id="d-modes" role="group" aria-label="How to practise"><button data-d="watch">Watch</button><button data-d="follow">Follow</button><button data-d="memory">From memory</button></div>
+<ol class="chips" id="d-moves"></ol><p class="msg" id="d-msg" role="status"></p><button class="go" id="d-go"></button><div class="row" id="d-player"><button id="d-play">Play</button><button id="d-next">Next turn</button></div><div class="pad" id="d-pad" role="group" aria-label="Turn the cube"></div>
+<div class="row"><button id="d-quit"></button></div></div>
+<div id="rest"><div id="know"><h3>Moves to know</h3><p>These four patterns do most of the work. Practise them until your hands remember.</p><div class="paths" id="d-main"></div><details><summary>More patterns</summary><div class="paths" id="d-more"></div></details></div>
+<h3>The seven stages</h3><p id="l-tip"></p><div class="row"><button id="l-suggest"></button></div><p><small>Tap a stage to practise only that one, on an on-screen cube where the earlier stages are already done.</small></p><ol id="stages"></ol></div>
 <div class="row"><button id="l-mine">Back to my lesson</button></div></section></main>
 <dialog id="adjust" aria-labelledby="adj"><h2 id="adj">Line up the grid</h2><p id="adjtext"></p><canvas id="pic"></canvas><div class="row"><button class="go" id="usepic">Use this photo</button><button id="redo">Try another photo</button></div></dialog>
 <dialog id="camera" aria-labelledby="camh"><h2 id="camh"></h2><p id="camp"></p><div id="finder"><video id="cam" autoplay playsinline muted></video><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" fill="none" stroke="#fff" stroke-width="1"><rect x="17" y="17" width="66" height="66" rx="2"/><path d="M39 17v66M61 17v66M17 39h66M17 61h66" stroke-width=".5"/></svg></div><div class="row" style="margin-top:14px"><button class="go" id="snap">Take photo</button><button id="camoff">Close camera</button></div></dialog>
-<script src="solver.js?v=3"></script><script src="geometry.js?v=3"></script><script src="vision.js?v=3"></script><script src="learn.js?v=3"></script><script src="cube3d.js?v=3"></script><script src="app.js?v=3"></script>
+<script src="solver.js?v=4"></script><script src="geometry.js?v=4"></script><script src="vision.js?v=4"></script><script src="learn.js?v=4"></script><script src="cube3d.js?v=4"></script><script src="app.js?v=4"></script>
 </body></html>
